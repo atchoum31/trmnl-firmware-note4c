@@ -20,10 +20,10 @@ panel showed two half-width copies on red and noise below.
  2 files changed, 67 insertions(+), 3 deletions(-)
 
 diff --git a/src/display.cpp b/src/display.cpp
-index 750f627..6ef0082 100644
+index c7e8ad3..51a5508 100644
 --- a/src/display.cpp
 +++ b/src/display.cpp
-@@ -120,6 +120,24 @@ bool zectrix_note4c_wait_idle(const char *stage, uint32_t timeout_ms)
+@@ -133,6 +133,24 @@ bool zectrix_note4c_wait_idle(const char *stage, uint32_t timeout_ms)
      return true;
  }
  
@@ -48,7 +48,7 @@ index 750f627..6ef0082 100644
  bool zectrix_note4c_update()
  {
      auto *buffer = static_cast<uint8_t *>(bbep.getBuffer());
-@@ -127,9 +145,11 @@ bool zectrix_note4c_update()
+@@ -140,9 +158,11 @@ bool zectrix_note4c_update()
          Log_error("EPD update failed: framebuffer is not allocated");
          return false;
      }
@@ -61,7 +61,7 @@ index 750f627..6ef0082 100644
          uint32_t frame_hash = 2166136261u;
          uint32_t color_counts[4] = {};
          for (size_t index = 0; index < ZECTRIX_NOTE4C_ROW_BYTES * ZECTRIX_NOTE4C_ROWS; ++index) {
-@@ -173,8 +193,13 @@ bool zectrix_note4c_update()
+@@ -186,8 +206,13 @@ bool zectrix_note4c_update()
          return false;
      }
      for (size_t row = 0; row < ZECTRIX_NOTE4C_ROWS; ++row) {
@@ -77,7 +77,7 @@ index 750f627..6ef0082 100644
          if ((row % 16) == 15) {
              delay(1);
          }
-@@ -279,6 +304,11 @@ bool display_update_epaper(int refreshMode, bool wait, bool writePlane, uint8_t
+@@ -298,6 +323,11 @@ bool display_update_epaper(int refreshMode, bool wait, bool writePlane, uint8_t
  }
  
  static void display_select_one_bit_panel(bool only_if_changed = false) {
@@ -89,7 +89,7 @@ index 750f627..6ef0082 100644
    bool custom_pins = pDevice->epd_mosi_pin != 0 || pDevice->epd_sck_pin != 0;
    int one_bit = dpList[pDevice->panel_set][custom_pins ? iTempProfile : 0].OneBit;
    if (only_if_changed && bbep.getPanelType() == one_bit) {
-@@ -291,6 +321,7 @@ static void display_select_one_bit_panel(bool only_if_changed = false) {
+@@ -310,6 +340,7 @@ static void display_select_one_bit_panel(bool only_if_changed = false) {
    } else {
      bbep.begin(one_bit);
    }
@@ -98,7 +98,7 @@ index 750f627..6ef0082 100644
  
  // Message screens are 1-bit
 diff --git a/src/message_screens.cpp b/src/message_screens.cpp
-index 1257251..27ed8ee 100644
+index 3895c9c..676180d 100644
 --- a/src/message_screens.cpp
 +++ b/src/message_screens.cpp
 @@ -20,6 +20,17 @@ template <typename T> static void draw_centered_line(const T &text, int y) {
@@ -119,7 +119,7 @@ index 1257251..27ed8ee 100644
  static void draw_otg_turned_on_message(void) {
    const char string1[] = "OTG turned on!";
    draw_centered_line(string1, 430);
-@@ -72,6 +83,9 @@ static void draw_wifi_connect_message(void) {
+@@ -83,6 +94,9 @@ static void draw_wifi_connect_message(void) {
  static void draw_wifi_failed_message(void) {
    BB_RECT rect;
  
@@ -129,7 +129,7 @@ index 1257251..27ed8ee 100644
    String string0 = "TRMNL firmware ";
    string0 += Messages::firmware_version();
  #ifdef __BB_EPAPER__
-@@ -80,6 +94,7 @@ static void draw_wifi_failed_message(void) {
+@@ -91,6 +105,7 @@ static void draw_wifi_failed_message(void) {
    bbep.setCursor(80, 104); // place in upper left corner
  #endif
    bbep.println(string0);
@@ -137,7 +137,7 @@ index 1257251..27ed8ee 100644
    const char string1[] = "Can't connect to Wi-Fi. Will keep trying.";
    bbep.getStringBox(string1, &rect);
    bbep.setCursor((bbep.width() - rect.w) / 2, bbep.height() - (rect.h * 2) - 140);
-@@ -647,6 +662,23 @@ static void draw_wifi_connect_setup_message(const char *fw_version, String messa
+@@ -665,6 +680,23 @@ static void draw_wifi_connect_setup_message(const char *fw_version, String messa
  
    Log_info("wifi connect case");
  
@@ -160,12 +160,12 @@ index 1257251..27ed8ee 100644
 +#else
    String string1 = "TRMNL firmware ";
    string1 += fw_version;
-   bbep.setCursor(40, 48); // place in upper left corner
-@@ -663,6 +695,7 @@ static void draw_wifi_connect_setup_message(const char *fw_version, String messa
+ #ifdef __BB_EPAPER__
+@@ -689,6 +721,7 @@ static void draw_wifi_connect_setup_message(const char *fw_version, String messa
    bbep.println(string2);
    const char string3[] = "or scan the QR code for help";
    draw_centered_line(string3, -1);
 +#endif // BOARD_ZECTRIX_NOTE4C
+   const int qr_size = ((const BB_BITMAP *)wifi_connect_qr)->width; // the code for trmnl.com/setup
  #ifdef __BB_EPAPER__
-   bbep.loadG5Image(wifi_connect_qr, bbep.width() - 40 - 66, 40, BBEP_WHITE, BBEP_BLACK); // 66x66 QR code
- #else // bigger for X
+   bbep.loadG5Image(wifi_connect_qr, bbep.width() - 40 - qr_size, 40, BBEP_WHITE, BBEP_BLACK);

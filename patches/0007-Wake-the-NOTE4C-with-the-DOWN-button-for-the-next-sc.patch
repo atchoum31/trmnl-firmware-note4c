@@ -15,10 +15,10 @@ The UP button (GPIO39) is not an RTC GPIO and cannot wake the board.
  2 files changed, 15 insertions(+), 1 deletion(-)
 
 diff --git a/src/display.cpp b/src/display.cpp
-index 6ef0082..ff3d94a 100644
+index 51a5508..7b6e515 100644
 --- a/src/display.cpp
 +++ b/src/display.cpp
-@@ -145,7 +145,7 @@ bool zectrix_note4c_update()
+@@ -158,7 +158,7 @@ bool zectrix_note4c_update()
          Log_error("EPD update failed: framebuffer is not allocated");
          return false;
      }

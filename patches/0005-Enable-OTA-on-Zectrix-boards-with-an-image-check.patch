@@ -78,10 +78,10 @@ index 3d55021..1b2ae24 100644
  bool zectrix_is_charging();
  bool zectrix_is_charged();
 diff --git a/platformio.ini b/platformio.ini
-index f1605b6..56e0895 100644
+index 5432bdd..f36485e 100644
 --- a/platformio.ini
 +++ b/platformio.ini
-@@ -219,7 +219,6 @@ build_flags =
+@@ -225,7 +225,6 @@ build_flags =
  	${env:esp32_base.build_flags}
  	-D BOARD_ZECTRIX
  	-D NO_QA
