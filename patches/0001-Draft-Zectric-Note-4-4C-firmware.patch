@@ -9,7 +9,7 @@ Subject: [PATCH 1/7] Draft Zectric Note 4/4C firmware
  docs/zectrix.md                       | 117 +++++++++++++
  include/config.h                      |  27 ++-
  include/zectrix.h                     |  13 ++
- platformio.ini                        |  64 ++++----
+ platformio.ini                        |  66 ++++----
  scripts/extra/post_build_zectrix.py   |  38 +++++
  sdkconfigs/sdkconfig.defaults.zectrix |  23 +++
  src/bl.cpp                            |   3 +
@@ -22,7 +22,7 @@ Subject: [PATCH 1/7] Draft Zectric Note 4/4C firmware
  src/sleep_session.cpp                 |  10 ++
  src/status_screens.cpp                |   2 +
  src/zectrix.cpp                       |  47 ++++++
- 18 files changed, 616 insertions(+), 51 deletions(-)
+ 18 files changed, 616 insertions(+), 53 deletions(-)
  create mode 100644 docs/zectrix.md
  create mode 100644 include/zectrix.h
  create mode 100644 scripts/extra/post_build_zectrix.py
@@ -187,21 +187,21 @@ index 0000000..7aec7fc
 +  800x480 screen. Normal custom-screen PNG delivery uses the selected 400x300
 +  display profile.
 diff --git a/include/config.h b/include/config.h
-index 28a6d8e..66b0685 100644
+index 6c2f51a..4094f53 100644
 --- a/include/config.h
 +++ b/include/config.h
-@@ -53,8 +53,8 @@
- 
- #define DISPLAY_BMP_IMAGE_SIZE 48062 // in bytes - 62 bytes - header; 48000 bytes - bitmap (480*800 1bpp) / 8
+@@ -54,8 +54,8 @@
  #define DEFAULT_IMAGE_SIZE     48000
--#if defined(BOARD_HAS_PSRAM)
+ #if defined(BOARD_TRMNL_FRAME)
+ #define MAX_IMAGE_SIZE 5500000
+-#elif defined(BOARD_HAS_PSRAM)
 -#define MAX_IMAGE_SIZE 750000 // Use PSRAM on the ESP32-S3/C5 (all X-class boards have PSRAM)
-+#if defined(BOARD_HAS_PSRAM) || defined(BOARD_ZECTRIX)
++#elif defined(BOARD_HAS_PSRAM) || defined(BOARD_ZECTRIX)
 +#define MAX_IMAGE_SIZE 750000 // Use PSRAM on the ESP32-S3/C5 (all X-class and Zectrix boards have PSRAM)
  #else
  #define MAX_IMAGE_SIZE 90000 // largest compressed image we can receive in static RAM
  #endif
-@@ -68,7 +68,13 @@
+@@ -69,7 +69,13 @@
  
  #define MS_TO_S_FACTOR       1000 /* Conversion factor for milliseconds to seconds */
  
@@ -216,7 +216,7 @@ index 28a6d8e..66b0685 100644
  #define PIN_INTERRUPT      3
  #define PIN_INTERNAL_SDA   39
  #define PIN_INTERNAL_SCL   40
-@@ -108,6 +114,8 @@
+@@ -109,6 +115,8 @@
  // DHCP hostname prefix (hyphens instead of spaces).
  #if defined(PARALLEL_EPD)
  #define WIFI_CLIENT_HOSTNAME_PREFIX "TRMNL-X"
@@ -225,7 +225,7 @@ index 28a6d8e..66b0685 100644
  #elif defined(BOARD_TRMNL) || defined(BOARD_TRMNL_GEN2)
  #define WIFI_CLIENT_HOSTNAME_PREFIX "TRMNL-OG"
  #elif defined(BOARD_TRMNL_4CLR)
-@@ -119,6 +127,8 @@
+@@ -120,6 +128,8 @@
  #if defined(BOARD_XIAO_EPAPER_DISPLAY) || defined(BOARD_SEEED_RETERMINAL_E1001) ||                                     \
    defined(BOARD_SEEED_RETERMINAL_E1002) || defined(BOARD_SEEED_RETERMINAL_E1003)
  #define PIN_BATTERY 1
@@ -234,7 +234,7 @@ index 28a6d8e..66b0685 100644
  #elif defined(BOARD_XTEINK_X4)
  #define PIN_BATTERY 0
  #else
-@@ -213,6 +223,17 @@ enum {
+@@ -215,6 +225,17 @@ enum {
  #define EPD_EN_PIN   11
  #define EPD_BUSY_PIN 13
  #define EPD_VCC_EN   21
@@ -272,10 +272,10 @@ index 0000000..1e70fb6
 +
 +#endif
 diff --git a/platformio.ini b/platformio.ini
-index 46d3215..5432bdd 100644
+index 6baea38..e93d2ca 100644
 --- a/platformio.ini
 +++ b/platformio.ini
-@@ -201,6 +201,41 @@ build_flags =
+@@ -202,6 +202,41 @@ build_flags =
  ;     managed_components/espressif__esp_rainmaker/server_certs/rmaker_claim_service_server.crt
  ;     managed_components/espressif__esp_rainmaker/server_certs/rmaker_ota_server.crt
  
@@ -317,9 +317,9 @@ index 46d3215..5432bdd 100644
  [env:xteink_x4]
  extends = env:esp32-c3-devkitc-02
  custom_include_git_hash = true
-@@ -1086,35 +1121,6 @@ board_build.embed_txtfiles =
- lib_deps =
- 	${deps_app.lib_deps}
+@@ -1162,37 +1197,6 @@ lib_deps =
+ lib_ignore =
+       frame
  
 -[env:zectrix_note4c]
 -board = esp32s3_n16r8
@@ -350,6 +350,8 @@ index 46d3215..5432bdd 100644
 -lib_deps =
 -	${deps_app.lib_deps}
 -
+-lib_ignore =
+-      frame
  [env:waveshare_photopainter]
  board = esp32s3_n16r8
  board_build.esp-idf.sdkconfig_path = sdkconfigs/sdkconfig.${this.__env__}
@@ -427,7 +429,7 @@ index 0000000..8704b39
 +CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=16384
 +CONFIG_SPIRAM_MALLOC_RESERVE_INTERNAL=32768
 diff --git a/src/bl.cpp b/src/bl.cpp
-index 746e58b..339de29 100644
+index da5a216..410eab8 100644
 --- a/src/bl.cpp
 +++ b/src/bl.cpp
 @@ -2,6 +2,9 @@
@@ -441,7 +443,7 @@ index 746e58b..339de29 100644
  #include <display_session.h>
  #include <globals.h>
 diff --git a/src/display.cpp b/src/display.cpp
-index c7ed46e..c7e8ad3 100644
+index 839c029..cf4079d 100644
 --- a/src/display.cpp
 +++ b/src/display.cpp
 @@ -15,6 +15,9 @@
@@ -454,9 +456,9 @@ index c7ed46e..c7e8ad3 100644
  
  #include "battery.h"
  #include "config.h"
-@@ -42,21 +45,21 @@ void display_set_power_good_timeout_ms(uint32_t ms) {
- #endif
+@@ -46,21 +49,21 @@ void display_set_power_good_timeout_ms(uint32_t ms) {
  
+ // clang-format off
  const uint8_t u8_graytable[] = {
 -/* 0 */  0, 0, 0, 0, 0, 0, 1, 1, 1, 
 -/* 1 */  0, 0, 1, 1, 1, 2, 2, 1, 1, 
@@ -490,7 +492,7 @@ index c7ed46e..c7e8ad3 100644
  /* 15 */  0, 0, 0, 0, 0, 0, 0, 0, 2
  };
  // clang-format on
-@@ -86,7 +89,184 @@ static void display_apply_light_sleep(uint8_t enabled) {
+@@ -90,7 +93,184 @@ static void display_apply_light_sleep(uint8_t enabled) {
  #endif
  }
  
@@ -675,15 +677,15 @@ index c7ed46e..c7e8ad3 100644
  #if defined(BOARD_SEEED_RETERMINAL_E1002) || defined(BOARD_SEEED_RETERMINAL_E1004) || defined(BOARD_TRMNL_GEN2)
      // Light sleep with the WiFi radio running is unsupported
    if (bLightSleepWanted && WiFi.getMode() != WIFI_MODE_NULL) {
-@@ -114,6 +294,7 @@ bool display_update_epaper(int refreshMode, bool wait, bool writePlane, uint8_t
-     // The next update can be a partial update because the current is 1-bpp and stays in the EPD RAM
+@@ -122,6 +302,7 @@ bool display_update_epaper(int refreshMode, bool wait, bool writePlane, uint8_t
    bCanDoPartial = (bbep.getPanelType() == dpList[pDevice->panel_set][iTempProfile].OneBit);
+ #endif // !BOARD_TRMNL_FRAME
    return true;
 +#endif // BOARD_ZECTRIX_NOTE4C
  }
  
  static void display_select_one_bit_panel(bool only_if_changed = false) {
-@@ -200,6 +381,9 @@ void display_init(void) {
+@@ -224,6 +405,9 @@ void display_init(void) {
      Log_info("Detected newer 4.26 inch panel type; switching profiles...");
      hw_config_init("xiao_epaper_mini_b");
    }
@@ -693,7 +695,7 @@ index c7ed46e..c7e8ad3 100644
    if (pDevice->epd_mosi_pin != 0 || pDevice->epd_sck_pin != 0) {
      bbep.setPanelType(dpList[pDevice->panel_set][iTempProfile].OneBit); // must be set BEFORE calling initio
      bbep.initIO(pDevice->epd_dc_pin, pDevice->epd_rst_pin, pDevice->epd_busy_pin, pDevice->epd_cs_pin,
-@@ -214,6 +398,7 @@ void display_init(void) {
+@@ -243,6 +427,7 @@ void display_init(void) {
    } else {
      Log_info("Detected SSD2677 (new) Sticky panel type");
    }
@@ -701,7 +703,7 @@ index c7ed46e..c7e8ad3 100644
  #else // Parallel eink devices
  #if defined(BOARD_SEEED_RETERMINAL_E1003)
    bbep.initIT8951(EPD_MOSI_PIN, EPD_MISO_PIN, EPD_SCK_PIN, EPD_CS_PIN, EPD_BUSY_PIN, EPD_RST_PIN, EPD_EN_PIN,
-@@ -367,12 +552,19 @@ static bool draw_image(uint8_t *image_buffer, int data_size, int *pRefreshMode,
+@@ -398,7 +583,11 @@ static bool draw_image(uint8_t *image_buffer, int data_size, int *pRefreshMode,
  #endif
  
  #ifdef BB_EPAPER
@@ -713,15 +715,17 @@ index c7ed46e..c7e8ad3 100644
  #endif // BB_EPAPER
    if (isPNG == true && data_size < MAX_IMAGE_SIZE) {
      Log_info("Drawing PNG");
-     iRefreshMode = png_to_epd(image_buffer, data_size, false);
-     if (iRefreshMode < 0) return false; // no decoder memory, no frame buffer, or PNGdec rejected the file
+@@ -409,6 +598,9 @@ static bool draw_image(uint8_t *image_buffer, int data_size, int *pRefreshMode,
+     // next image doesn't allocate a second one
+     bAlloc = true;
+ #endif // BOARD_TRMNL_FRAME
 +#ifdef BOARD_ZECTRIX_NOTE4C
 +    bAlloc = (bbep.getBuffer() != nullptr);
 +#endif
    } else if (MOTOSHORT(image_buffer) == 0xffd8) {
      Log_info("Drawing JPEG");
      iRefreshMode = jpeg_to_epd(image_buffer, data_size);
-@@ -417,7 +609,9 @@ static bool draw_image(uint8_t *image_buffer, int data_size, int *pRefreshMode,
+@@ -455,7 +647,9 @@ static bool draw_image(uint8_t *image_buffer, int data_size, int *pRefreshMode,
  #endif // BB_EPAPER
      }
  #ifdef BB_EPAPER
@@ -731,7 +735,7 @@ index c7ed46e..c7e8ad3 100644
      iRefreshMode = REFRESH_PARTIAL;
  #endif // BB_EPAPER
      iUpdateCount = 1; // use partial update
-@@ -581,7 +775,13 @@ void display_show_image(uint8_t *image_buffer, int data_size, bool bWait, bool b
+@@ -625,7 +819,13 @@ void display_show_image(uint8_t *image_buffer, int data_size, bool bWait, bool b
  void display_sleep(void) {
    Log_info("Goto Sleep...");
  #ifdef BB_EPAPER
@@ -746,7 +750,7 @@ index c7ed46e..c7e8ad3 100644
    bbep.einkPower(0);
    bbep.deInit();
 diff --git a/src/main.cpp b/src/main.cpp
-index 6742a2c..908c09b 100644
+index 1aab488..d5828a9 100644
 --- a/src/main.cpp
 +++ b/src/main.cpp
 @@ -4,6 +4,9 @@
@@ -759,7 +763,7 @@ index 6742a2c..908c09b 100644
  
  #ifdef BOARD_TRMNL_X
  #include "display.h"
-@@ -75,11 +78,16 @@ void setup() {
+@@ -68,11 +71,16 @@ void setup() {
  }
  #else // TRMNL OG setup()
  void setup() {
@@ -777,7 +781,7 @@ index 6742a2c..908c09b 100644
    bl_init();
  }
 diff --git a/src/message_screens.cpp b/src/message_screens.cpp
-index b6d2d10..3895c9c 100644
+index a9ec83e..4238ab2 100644
 --- a/src/message_screens.cpp
 +++ b/src/message_screens.cpp
 @@ -623,6 +623,7 @@ draw_centered_line(string3.c_str(), -1);
@@ -797,7 +801,7 @@ index b6d2d10..3895c9c 100644
  }
  
 diff --git a/src/png_render.cpp b/src/png_render.cpp
-index c962b76..9efabcc 100644
+index a680e7a..df7bf83 100644
 --- a/src/png_render.cpp
 +++ b/src/png_render.cpp
 @@ -6,6 +6,13 @@
@@ -814,7 +818,7 @@ index c962b76..9efabcc 100644
  
  enum {
    PNG_1_BIT = 0,
-@@ -193,7 +200,7 @@ int png_draw_2bit_bw(PNGDRAW *pDraw) {
+@@ -209,7 +216,7 @@ int png_draw_2bit_bw(PNGDRAW *pDraw) {
    return 1;
  } /* png_draw_2bit_bw() */
  
@@ -823,7 +827,7 @@ index c962b76..9efabcc 100644
  //
  // Draw the PNG image into the local framebuffer memory using the drawPixel() method
  // to do color translation and to properly format the memory layout
-@@ -305,6 +312,21 @@ int png_draw_4clr(PNGDRAW *pDraw) {
+@@ -321,6 +328,21 @@ int png_draw_4clr(PNGDRAW *pDraw) {
        *d++ = uc;
      }
    } // for x
@@ -845,7 +849,7 @@ index c962b76..9efabcc 100644
    bbep.writeData(pTemp, (iWidth + 3) / 4);
    if (iWidth < bbep.width()) {
          // fill the unused area of the display with white
-@@ -313,9 +335,10 @@ int png_draw_4clr(PNGDRAW *pDraw) {
+@@ -329,9 +351,10 @@ int png_draw_4clr(PNGDRAW *pDraw) {
      memset(d, 0x55, x); // 0x55 = 4 pixels of white (01)
      bbep.writeData(d, x);
    }
@@ -857,7 +861,7 @@ index c962b76..9efabcc 100644
  
  int png_draw(PNGDRAW *pDraw) {
    int x;
-@@ -652,9 +675,28 @@ int png_to_epd(const uint8_t *pPNG, int iDataSize, bool bPrevious) {
+@@ -673,9 +696,28 @@ int png_to_epd(const uint8_t *pPNG, int iDataSize, bool bPrevious) {
          bbep.wait();
          return REFRESH_PARTIAL;
        }
@@ -887,7 +891,7 @@ index c962b76..9efabcc 100644
        bbep.startWrite(PLANE_1); // start writing image data
        png->decode(NULL, 0);
        png->close();
-@@ -668,8 +710,9 @@ int png_to_epd(const uint8_t *pPNG, int iDataSize, bool bPrevious) {
+@@ -689,8 +731,9 @@ int png_to_epd(const uint8_t *pPNG, int iDataSize, bool bPrevious) {
          }
        }
        delete (png); // free the decoder instance
@@ -948,7 +952,7 @@ index e17ce9f..afc8e6e 100644
    if (!update_firmware) return false;
  
 diff --git a/src/sleep_session.cpp b/src/sleep_session.cpp
-index a687c54..0ba7edd 100644
+index 88c08c9..ddc1dd9 100644
 --- a/src/sleep_session.cpp
 +++ b/src/sleep_session.cpp
 @@ -21,6 +21,10 @@
@@ -962,7 +966,7 @@ index a687c54..0ba7edd 100644
  #ifdef BOARD_TRMNL_X
  #include <iqs323_task.h>
  #include <touchbar_gesture.h>
-@@ -142,6 +146,9 @@ static void enterSleep(bool keep_timer) {
+@@ -147,6 +151,9 @@ static void enterSleep(bool keep_timer) {
    gpio_deep_sleep_hold_en(); // Needed to keep the battery power enabled during RTC sleep
  #endif // BOARD_ZECTRIX_NOTE4C
  
@@ -972,7 +976,7 @@ index a687c54..0ba7edd 100644
    esp_deep_sleep_start();
  }
  
-@@ -194,6 +201,9 @@ void goToSleepButtonOnly(void) {
+@@ -199,6 +206,9 @@ void goToSleepButtonOnly(void) {
  #ifdef BOARD_XTEINK_X4
    gpio_hold_en(GPIO_NUM_13);
    gpio_deep_sleep_hold_en();

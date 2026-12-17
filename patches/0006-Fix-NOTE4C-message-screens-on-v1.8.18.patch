@@ -15,15 +15,15 @@ panel showed two half-width copies on red and noise below.
   two lines left of the QR code, and the instructions move above the
   bottom edge (upstream draws them at y >= 386).
 ---
- src/display.cpp         | 37 ++++++++++++++++++++++++++++++++++---
+ src/display.cpp         | 39 ++++++++++++++++++++++++++++++++++-----
  src/message_screens.cpp | 33 +++++++++++++++++++++++++++++++++
- 2 files changed, 67 insertions(+), 3 deletions(-)
+ 2 files changed, 67 insertions(+), 5 deletions(-)
 
 diff --git a/src/display.cpp b/src/display.cpp
-index c7e8ad3..51a5508 100644
+index cf4079d..fe6f89c 100644
 --- a/src/display.cpp
 +++ b/src/display.cpp
-@@ -133,6 +133,24 @@ bool zectrix_note4c_wait_idle(const char *stage, uint32_t timeout_ms)
+@@ -137,6 +137,24 @@ bool zectrix_note4c_wait_idle(const char *stage, uint32_t timeout_ms)
      return true;
  }
  
@@ -48,7 +48,7 @@ index c7e8ad3..51a5508 100644
  bool zectrix_note4c_update()
  {
      auto *buffer = static_cast<uint8_t *>(bbep.getBuffer());
-@@ -140,9 +158,11 @@ bool zectrix_note4c_update()
+@@ -144,9 +162,11 @@ bool zectrix_note4c_update()
          Log_error("EPD update failed: framebuffer is not allocated");
          return false;
      }
@@ -61,7 +61,7 @@ index c7e8ad3..51a5508 100644
          uint32_t frame_hash = 2166136261u;
          uint32_t color_counts[4] = {};
          for (size_t index = 0; index < ZECTRIX_NOTE4C_ROW_BYTES * ZECTRIX_NOTE4C_ROWS; ++index) {
-@@ -186,8 +206,13 @@ bool zectrix_note4c_update()
+@@ -190,8 +210,13 @@ bool zectrix_note4c_update()
          return false;
      }
      for (size_t row = 0; row < ZECTRIX_NOTE4C_ROWS; ++row) {
@@ -77,28 +77,31 @@ index c7e8ad3..51a5508 100644
          if ((row % 16) == 15) {
              delay(1);
          }
-@@ -298,6 +323,11 @@ bool display_update_epaper(int refreshMode, bool wait, bool writePlane, uint8_t
+@@ -306,8 +331,12 @@ bool display_update_epaper(int refreshMode, bool wait, bool writePlane, uint8_t
  }
  
  static void display_select_one_bit_panel(bool only_if_changed = false) {
-+#ifdef BOARD_ZECTRIX_NOTE4C
+-#ifdef BOARD_TRMNL_FRAME
++#if defined(BOARD_TRMNL_FRAME)
+   (void)only_if_changed;
++#elif defined(BOARD_ZECTRIX_NOTE4C)
 +  // The NOTE4C panel is driven by zectrix_note4c_update() on its own SPI host.
 +  (void)only_if_changed;
 +  zectrix_note4c_init_io();
-+#else
+ #else
    bool custom_pins = pDevice->epd_mosi_pin != 0 || pDevice->epd_sck_pin != 0;
    int one_bit = dpList[pDevice->panel_set][custom_pins ? iTempProfile : 0].OneBit;
-   if (only_if_changed && bbep.getPanelType() == one_bit) {
-@@ -310,6 +340,7 @@ static void display_select_one_bit_panel(bool only_if_changed = false) {
+@@ -321,7 +350,7 @@ static void display_select_one_bit_panel(bool only_if_changed = false) {
    } else {
      bbep.begin(one_bit);
    }
-+#endif
+-#endif // !FRAME
++#endif // !FRAME && !BOARD_ZECTRIX_NOTE4C
  }
  
  // Message screens are 1-bit
 diff --git a/src/message_screens.cpp b/src/message_screens.cpp
-index 3895c9c..676180d 100644
+index 4238ab2..ca0e868 100644
 --- a/src/message_screens.cpp
 +++ b/src/message_screens.cpp
 @@ -20,6 +20,17 @@ template <typename T> static void draw_centered_line(const T &text, int y) {
