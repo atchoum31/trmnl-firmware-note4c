@@ -15,7 +15,7 @@ The UP button (GPIO39) is not an RTC GPIO and cannot wake the board.
  2 files changed, 15 insertions(+), 1 deletion(-)
 
 diff --git a/src/display.cpp b/src/display.cpp
-index fe6f89c..57d3217 100644
+index b107887..6169e58 100644
 --- a/src/display.cpp
 +++ b/src/display.cpp
 @@ -162,7 +162,7 @@ bool zectrix_note4c_update()

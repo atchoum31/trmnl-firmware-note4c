@@ -78,7 +78,7 @@ index 3d55021..1b2ae24 100644
  bool zectrix_is_charging();
  bool zectrix_is_charged();
 diff --git a/platformio.ini b/platformio.ini
-index e93d2ca..82d8edb 100644
+index 0d18e8f..2b4f1e4 100644
 --- a/platformio.ini
 +++ b/platformio.ini
 @@ -226,7 +226,6 @@ build_flags =
@@ -90,7 +90,7 @@ index e93d2ca..82d8edb 100644
  	-D ARDUINO_USB_MODE=1
  	-D ARDUINO_USB_CDC_ON_BOOT=1
 diff --git a/src/services/firmware_update.cpp b/src/services/firmware_update.cpp
-index afc8e6e..adfda59 100644
+index b7f367e..1f2bcd3 100644
 --- a/src/services/firmware_update.cpp
 +++ b/src/services/firmware_update.cpp
 @@ -9,6 +9,10 @@
@@ -104,7 +104,7 @@ index afc8e6e..adfda59 100644
  #ifdef BOARD_TRMNL_X
  #include <WifiCaptive.h>
  #include <globals.h>
-@@ -21,10 +25,6 @@ FirmwareUpdateService::FirmwareUpdateService(Persistence &persistence, Clock &cl
+@@ -41,10 +45,6 @@ FirmwareUpdateService::FirmwareUpdateService(Persistence &persistence, Clock &cl
        _firmwareUrl{0} {}
  
  bool FirmwareUpdateService::isUpdateDue(bool update_firmware, const String &firmware_url) {
@@ -115,18 +115,21 @@ index afc8e6e..adfda59 100644
    Log_info("%s [%d]: update_firmware: %d\r\n", __FILE__, __LINE__, update_firmware);
    if (!update_firmware) return false;
  
-@@ -129,7 +129,21 @@ bool FirmwareUpdateService::performFirmwareUpdate() {
+@@ -149,10 +149,24 @@ bool FirmwareUpdateService::performFirmwareUpdate() {
        if (Update.begin(contentLength)) {
          Log_info("%s [%d]: Firmware update start\r\n", __FILE__, __LINE__);
  
--        if (Update.writeStream(https->getStream())) {
 +#ifdef BOARD_ZECTRIX
 +        ZectrixImageCheck imageCheck(https->getStream());
 +        Stream &source = imageCheck;
 +#else
 +        Stream &source = https->getStream();
 +#endif
-+        if (Update.writeStream(source)) {
+         if (!waitForFirstByte(*https)) {
+           Update.abort();
+           _failureMessage = API_FIRMWARE_UPDATE_ERROR;
+-        } else if (Update.writeStream(https->getStream())) {
++        } else if (Update.writeStream(source)) {
 +#ifdef BOARD_ZECTRIX
 +          if (!imageCheck.found()) {
 +            Update.abort();

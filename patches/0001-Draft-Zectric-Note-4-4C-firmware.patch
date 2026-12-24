@@ -9,20 +9,20 @@ Subject: [PATCH 1/7] Draft Zectric Note 4/4C firmware
  docs/zectrix.md                       | 117 +++++++++++++
  include/config.h                      |  27 ++-
  include/zectrix.h                     |  13 ++
- platformio.ini                        |  66 ++++----
+ platformio.ini                        |  67 ++++----
  scripts/extra/post_build_zectrix.py   |  38 +++++
  sdkconfigs/sdkconfig.defaults.zectrix |  23 +++
  src/bl.cpp                            |   3 +
  src/display.cpp                       | 228 ++++++++++++++++++++++++--
  src/main.cpp                          |   8 +
  src/message_screens.cpp               |   2 +
- src/png_render.cpp                    |  51 +++++-
+ src/png_render.cpp                    |  54 +++++-
  src/power/power.cpp                   |  23 +++
  src/services/firmware_update.cpp      |   4 +
  src/sleep_session.cpp                 |  10 ++
  src/status_screens.cpp                |   2 +
  src/zectrix.cpp                       |  47 ++++++
- 18 files changed, 616 insertions(+), 53 deletions(-)
+ 18 files changed, 619 insertions(+), 54 deletions(-)
  create mode 100644 docs/zectrix.md
  create mode 100644 include/zectrix.h
  create mode 100644 scripts/extra/post_build_zectrix.py
@@ -42,7 +42,7 @@ index 5060066..9abc97e 100644
  .vscode/c_cpp_properties.json
  .vscode/extensions.json
 diff --git a/README.md b/README.md
-index ec8ee79..3e9e318 100644
+index adc0777..8e5382a 100644
 --- a/README.md
 +++ b/README.md
 @@ -7,6 +7,10 @@ created for the [TRMNL](https://trmnl.com) e-ink display.
@@ -187,7 +187,7 @@ index 0000000..7aec7fc
 +  800x480 screen. Normal custom-screen PNG delivery uses the selected 400x300
 +  display profile.
 diff --git a/include/config.h b/include/config.h
-index 6c2f51a..4094f53 100644
+index ef9be2c..0f442e9 100644
 --- a/include/config.h
 +++ b/include/config.h
 @@ -54,8 +54,8 @@
@@ -272,7 +272,7 @@ index 0000000..1e70fb6
 +
 +#endif
 diff --git a/platformio.ini b/platformio.ini
-index 6baea38..e93d2ca 100644
+index fa04fe2..0d18e8f 100644
 --- a/platformio.ini
 +++ b/platformio.ini
 @@ -202,6 +202,41 @@ build_flags =
@@ -317,7 +317,7 @@ index 6baea38..e93d2ca 100644
  [env:xteink_x4]
  extends = env:esp32-c3-devkitc-02
  custom_include_git_hash = true
-@@ -1162,37 +1197,6 @@ lib_deps =
+@@ -1156,38 +1191,6 @@ lib_deps =
  lib_ignore =
        frame
  
@@ -336,6 +336,7 @@ index 6baea38..e93d2ca 100644
 -	post:scripts/extra/post_build_x.py
 -build_flags =
 -    -D BOARD_ZECTRIX_NOTE4
+-	-D BOARD_TRMNL_4CLR
 -	-D DEVICE_MODEL=\"zectrix_note4c\"
 -	-D BOARD_HAS_PSRAM
 -    -D PNG_MAX_BUFFERED_PIXELS=3208
@@ -429,7 +430,7 @@ index 0000000..8704b39
 +CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=16384
 +CONFIG_SPIRAM_MALLOC_RESERVE_INTERNAL=32768
 diff --git a/src/bl.cpp b/src/bl.cpp
-index da5a216..410eab8 100644
+index 725ce83..500cc94 100644
 --- a/src/bl.cpp
 +++ b/src/bl.cpp
 @@ -2,6 +2,9 @@
@@ -443,7 +444,7 @@ index da5a216..410eab8 100644
  #include <display_session.h>
  #include <globals.h>
 diff --git a/src/display.cpp b/src/display.cpp
-index 839c029..cf4079d 100644
+index 74667aa..f74436f 100644
 --- a/src/display.cpp
 +++ b/src/display.cpp
 @@ -15,6 +15,9 @@
@@ -677,7 +678,7 @@ index 839c029..cf4079d 100644
  #if defined(BOARD_SEEED_RETERMINAL_E1002) || defined(BOARD_SEEED_RETERMINAL_E1004) || defined(BOARD_TRMNL_GEN2)
      // Light sleep with the WiFi radio running is unsupported
    if (bLightSleepWanted && WiFi.getMode() != WIFI_MODE_NULL) {
-@@ -122,6 +302,7 @@ bool display_update_epaper(int refreshMode, bool wait, bool writePlane, uint8_t
+@@ -120,6 +300,7 @@ bool display_update_epaper(int refreshMode, bool wait, bool writePlane, uint8_t
    bCanDoPartial = (bbep.getPanelType() == dpList[pDevice->panel_set][iTempProfile].OneBit);
  #endif // !BOARD_TRMNL_FRAME
    return true;
@@ -685,7 +686,7 @@ index 839c029..cf4079d 100644
  }
  
  static void display_select_one_bit_panel(bool only_if_changed = false) {
-@@ -224,6 +405,9 @@ void display_init(void) {
+@@ -222,6 +403,9 @@ void display_init(void) {
      Log_info("Detected newer 4.26 inch panel type; switching profiles...");
      hw_config_init("xiao_epaper_mini_b");
    }
@@ -695,7 +696,7 @@ index 839c029..cf4079d 100644
    if (pDevice->epd_mosi_pin != 0 || pDevice->epd_sck_pin != 0) {
      bbep.setPanelType(dpList[pDevice->panel_set][iTempProfile].OneBit); // must be set BEFORE calling initio
      bbep.initIO(pDevice->epd_dc_pin, pDevice->epd_rst_pin, pDevice->epd_busy_pin, pDevice->epd_cs_pin,
-@@ -243,6 +427,7 @@ void display_init(void) {
+@@ -241,6 +425,7 @@ void display_init(void) {
    } else {
      Log_info("Detected SSD2677 (new) Sticky panel type");
    }
@@ -703,7 +704,7 @@ index 839c029..cf4079d 100644
  #else // Parallel eink devices
  #if defined(BOARD_SEEED_RETERMINAL_E1003)
    bbep.initIT8951(EPD_MOSI_PIN, EPD_MISO_PIN, EPD_SCK_PIN, EPD_CS_PIN, EPD_BUSY_PIN, EPD_RST_PIN, EPD_EN_PIN,
-@@ -398,7 +583,11 @@ static bool draw_image(uint8_t *image_buffer, int data_size, int *pRefreshMode,
+@@ -405,7 +590,11 @@ static bool draw_image(uint8_t *image_buffer, int data_size, int *pRefreshMode,
  #endif
  
  #ifdef BB_EPAPER
@@ -715,7 +716,7 @@ index 839c029..cf4079d 100644
  #endif // BB_EPAPER
    if (isPNG == true && data_size < MAX_IMAGE_SIZE) {
      Log_info("Drawing PNG");
-@@ -409,6 +598,9 @@ static bool draw_image(uint8_t *image_buffer, int data_size, int *pRefreshMode,
+@@ -416,6 +605,9 @@ static bool draw_image(uint8_t *image_buffer, int data_size, int *pRefreshMode,
      // next image doesn't allocate a second one
      bAlloc = true;
  #endif // BOARD_TRMNL_FRAME
@@ -725,17 +726,17 @@ index 839c029..cf4079d 100644
    } else if (MOTOSHORT(image_buffer) == 0xffd8) {
      Log_info("Drawing JPEG");
      iRefreshMode = jpeg_to_epd(image_buffer, data_size);
-@@ -455,7 +647,9 @@ static bool draw_image(uint8_t *image_buffer, int data_size, int *pRefreshMode,
- #endif // BB_EPAPER
+@@ -478,7 +670,9 @@ static bool draw_image(uint8_t *image_buffer, int data_size, int *pRefreshMode,
+     if (bbep.capabilities() & (BBEP_3COLOR | BBEP_4COLOR | BBEP_7COLOR)) {
+       iRefreshMode = REFRESH_FAST; // try fast refresh for B/W content
      }
- #ifdef BB_EPAPER
 +#ifndef BOARD_ZECTRIX_NOTE4C
-     bbep.writePlane(); // send image data to the EPD (converting it if needed to 4/6-clr)
+     bbep.writePlane(PLANE_0, false, iRefreshMode); // send image data to the EPD (converting it if needed to 4/6-clr)
 +#endif
-     iRefreshMode = REFRESH_PARTIAL;
  #endif // BB_EPAPER
      iUpdateCount = 1; // use partial update
-@@ -625,7 +819,13 @@ void display_show_image(uint8_t *image_buffer, int data_size, bool bWait, bool b
+   }
+@@ -647,7 +841,13 @@ void display_show_image(uint8_t *image_buffer, int data_size, bool bWait, bool b
  void display_sleep(void) {
    Log_info("Goto Sleep...");
  #ifdef BB_EPAPER
@@ -781,7 +782,7 @@ index 1aab488..d5828a9 100644
    bl_init();
  }
 diff --git a/src/message_screens.cpp b/src/message_screens.cpp
-index a9ec83e..4238ab2 100644
+index 0e529bc..fd3e782 100644
 --- a/src/message_screens.cpp
 +++ b/src/message_screens.cpp
 @@ -623,6 +623,7 @@ draw_centered_line(string3.c_str(), -1);
@@ -801,7 +802,7 @@ index a9ec83e..4238ab2 100644
  }
  
 diff --git a/src/png_render.cpp b/src/png_render.cpp
-index a680e7a..df7bf83 100644
+index 4c971a8..2e491af 100644
 --- a/src/png_render.cpp
 +++ b/src/png_render.cpp
 @@ -6,6 +6,13 @@
@@ -861,14 +862,14 @@ index a680e7a..df7bf83 100644
  
  int png_draw(PNGDRAW *pDraw) {
    int x;
-@@ -673,9 +696,28 @@ int png_to_epd(const uint8_t *pPNG, int iDataSize, bool bPrevious) {
+@@ -674,7 +697,17 @@ int png_to_epd(const uint8_t *pPNG, int iDataSize, bool bPrevious) {
          bbep.wait();
          return REFRESH_PARTIAL;
        }
 -#ifdef BOARD_TRMNL_4CLR
 +#if defined(BOARD_TRMNL_4CLR) || defined(BOARD_ZECTRIX_NOTE4C)
-       Log_info("%s [%d]: decoding for 4-color EPD\r\n", __FILE__, __LINE__);
 +#ifdef BOARD_ZECTRIX_NOTE4C
++      Log_info("%s [%d]: decoding for 4-color EPD\r\n", __FILE__, __LINE__);
 +      if (bbep.allocBuffer() != BBEP_SUCCESS) {
 +        Log_error("%s [%d]: bbep.allocBuffer failed\n\r", __FILE__, __LINE__);
 +        png->close();
@@ -876,6 +877,14 @@ index a680e7a..df7bf83 100644
 +        return -1;
 +      }
 +      bbep.fillScreen(BBEP_WHITE);
++#else
+       int iRefreshMode = REFRESH_FULL;
+       if (png->getBpp() == 1) {
+         Log_info("Selecting fast refresh for 1-bpp image");
+@@ -682,7 +715,18 @@ int png_to_epd(const uint8_t *pPNG, int iDataSize, bool bPrevious) {
+         bbep.sendInit(REFRESH_FAST); // needed for this type of panel
+       }
+       Log_info("%s [%d]: decoding for BWYR EPD\r\n", __FILE__, __LINE__);
 +#endif
        png->openRAM((uint8_t *)pPNG, iDataSize, png_draw_4clr);
 +#ifdef BOARD_ZECTRIX_NOTE4C
@@ -891,13 +900,13 @@ index a680e7a..df7bf83 100644
        bbep.startWrite(PLANE_1); // start writing image data
        png->decode(NULL, 0);
        png->close();
-@@ -689,8 +731,9 @@ int png_to_epd(const uint8_t *pPNG, int iDataSize, bool bPrevious) {
-         }
+@@ -697,7 +741,9 @@ int png_to_epd(const uint8_t *pPNG, int iDataSize, bool bPrevious) {
        }
        delete (png); // free the decoder instance
-+#endif
-       return REFRESH_FULL;
+       return iRefreshMode;
 -#endif // BOARD_TRMNL_4CLR
++#endif
++      return REFRESH_FULL;
 +#endif // four-color displays
        bbep.setAddrWindow(0, 0, bbep.width(), bbep.height());
        if (png->getBpp() == 1 ||
@@ -937,10 +946,10 @@ index d876bb8..7eb2876 100644
  static BasePower powerInstance;
  #endif
 diff --git a/src/services/firmware_update.cpp b/src/services/firmware_update.cpp
-index e17ce9f..afc8e6e 100644
+index 6902a79..b7f367e 100644
 --- a/src/services/firmware_update.cpp
 +++ b/src/services/firmware_update.cpp
-@@ -21,6 +21,10 @@ FirmwareUpdateService::FirmwareUpdateService(Persistence &persistence, Clock &cl
+@@ -41,6 +41,10 @@ FirmwareUpdateService::FirmwareUpdateService(Persistence &persistence, Clock &cl
        _firmwareUrl{0} {}
  
  bool FirmwareUpdateService::isUpdateDue(bool update_firmware, const String &firmware_url) {
@@ -952,7 +961,7 @@ index e17ce9f..afc8e6e 100644
    if (!update_firmware) return false;
  
 diff --git a/src/sleep_session.cpp b/src/sleep_session.cpp
-index 88c08c9..ddc1dd9 100644
+index c9cdf1f..da05032 100644
 --- a/src/sleep_session.cpp
 +++ b/src/sleep_session.cpp
 @@ -21,6 +21,10 @@
@@ -966,9 +975,9 @@ index 88c08c9..ddc1dd9 100644
  #ifdef BOARD_TRMNL_X
  #include <iqs323_task.h>
  #include <touchbar_gesture.h>
-@@ -147,6 +151,9 @@ static void enterSleep(bool keep_timer) {
-   gpio_deep_sleep_hold_en(); // Needed to keep the battery power enabled during RTC sleep
- #endif // BOARD_ZECTRIX_NOTE4C
+@@ -155,6 +159,9 @@ static void enterSleep(bool keep_timer) {
+   gpio_deep_sleep_hold_en();
+ #endif // BOARD_SEEED_RETERMINAL_E1003
  
 +#ifdef BOARD_ZECTRIX
 +  zectrix_prepare_deep_sleep();
@@ -976,7 +985,7 @@ index 88c08c9..ddc1dd9 100644
    esp_deep_sleep_start();
  }
  
-@@ -199,6 +206,9 @@ void goToSleepButtonOnly(void) {
+@@ -207,6 +214,9 @@ void goToSleepButtonOnly(void) {
  #ifdef BOARD_XTEINK_X4
    gpio_hold_en(GPIO_NUM_13);
    gpio_deep_sleep_hold_en();
